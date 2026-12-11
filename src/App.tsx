@@ -29,7 +29,7 @@ const SPEED_REFRESH_SECONDS = 120;
 type MobileTab = 'map' | 'layers' | 'route' | 'news';
 
 export function App() {
-  const [basemap, setBasemap] = useState<BasemapTheme>('dark');
+  const [basemap, setBasemap] = useState<BasemapTheme>('landsd');
   const [basemapNotice, setBasemapNotice] = useState<string | null>(null);
   const [showSpeedLayer, setShowSpeedLayer] = useState(true);
   const [showCctvLayer, setShowCctvLayer] = useState(true);
@@ -203,7 +203,7 @@ export function App() {
 
   const handleBasemapFallback = useCallback(() => {
     setBasemap('light');
-    setBasemapNotice('地政總署底圖暫未能連線，已自動切換至 CartoDB 淺色底圖');
+    setBasemapNotice('地政總署底圖暫未能連線，已自動切換至 OpenStreetMap 淺色底圖');
     window.setTimeout(() => setBasemapNotice(null), 6000);
   }, []);
 
@@ -227,7 +227,7 @@ export function App() {
 
       {/* Top center title & notices */}
       <div className="pointer-events-none fixed top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 max-w-[92vw]">
-        <div className="pointer-events-auto px-4 py-1.5 rounded-full bg-slate-900/90 border border-slate-700/80 shadow-xl backdrop-blur-md flex items-center gap-2.5">
+        <div className="pointer-events-auto px-4 py-1.5 rounded-full bg-slate-900/95 border border-slate-700/80 shadow-xl backdrop-blur-md flex items-center gap-2.5">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
           <h1 className="text-xs sm:text-sm font-bold tracking-wide text-white whitespace-nowrap">
             香港實時交通地圖
