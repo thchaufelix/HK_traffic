@@ -8,12 +8,9 @@ import { buildCctvSnapshotUrl } from '../services/api';
 import type {
   BasemapTheme,
   CctvCamera,
-  PickTarget,
   RoadFeature,
   RoadFeatureCollection,
-  TdasRouteResponse,
   TrafficSpeedResponse,
-  Wgs84Point,
 } from '../types/traffic';
 
 const HK_CENTER: L.LatLngExpression = [22.3193, 114.1694];
@@ -26,11 +23,6 @@ interface TrafficMapProps {
   roadsData: RoadFeatureCollection | null;
   speedData: TrafficSpeedResponse | null;
   cameras: CctvCamera[];
-  origin: Wgs84Point | null;
-  destination: Wgs84Point | null;
-  pickTarget: PickTarget;
-  tdasRoute: TdasRouteResponse | null;
-  onPickCoordinate: (target: 'origin' | 'destination', point: Wgs84Point) => void;
   onBasemapFallback?: () => void;
 }
 
@@ -112,22 +104,6 @@ function escapeHtml(value: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
-}
-
-function createEndpointIcon(label: string, colorClass: string): L.DivIcon {
-  return L.divIcon({
-    className: '',
-    iconSize: [28, 36],
-    iconAnchor: [14, 36],
-    html: `
-      <div class="flex flex-col items-center cursor-grab active:cursor-grabbing select-none">
-        <div class="w-7 h-7 rounded-full ${colorClass} text-white font-bold text-xs flex items-center justify-center shadow-lg border-2 border-white">
-          ${escapeHtml(label)}
-        </div>
-        <div class="w-0.5 h-2 bg-white/90 shadow"></div>
-      </div>
-    `,
-  });
 }
 
 function createClusterIcon(count: number, label: string): L.DivIcon {
@@ -244,11 +220,6 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
   roadsData,
   speedData,
   cameras,
-  origin,
-  destination,
-  pickTarget,
-  tdasRoute,
-  onPickCoordinate,
   onBasemapFallback,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -257,25 +228,14 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
 
   const basemapGroupRef = useRef<L.LayerGroup | null>(null);
   const roadsCanvasRef = useRef<L.Canvas | null>(null);
-  const routeCanvasRef = useRef<L.Canvas | null>(null);
   const roadsLayerRef = useRef<L.GeoJSON | null>(null);
   const roadPathsRef = useRef<Map<string, L.Path>>(new Map());
-  const routeLayerRef = useRef<L.GeoJSON | null>(null);
   const cctvGroupRef = useRef<L.LayerGroup | null>(null);
-
-  const originMarkerRef = useRef<L.Marker | null>(null);
-  const destMarkerRef = useRef<L.Marker | null>(null);
 
   const popupRef = useRef<L.Popup | null>(null);
   const popupNodeRef = useRef<HTMLDivElement | null>(null);
   const [selectedCamera, setSelectedCamera] = useState<SelectedCamera | null>(null);
   const [hoveredRoad, setHoveredRoad] = useState<HoveredRoad | null>(null);
-
-  const pickTargetRef = useRef<PickTarget>(pickTarget);
-  pickTargetRef.current = pickTarget;
-
-  const onPickRef = useRef(onPickCoordinate);
-  onPickRef.current = onPickCoordinate;
 
   const basemapRef = useRef(basemap);
   basemapRef.current = basemap;
@@ -286,40 +246,10 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
   const showCctvRef = useRef(showCctvLayer);
   showCctvRef.current = showCctvLayer;
 
-  const originRef = useRef(origin);
-  originRef.current = origin;
-
-  const destinationRef = useRef(destination);
-  destinationRef.current = destination;
-
   const onFallbackRef = useRef(onBasemapFallback);
   onFallbackRef.current = onBasemapFallback;
 
   const landsdErrorsRef = useRef(0);
-
-  // Build route highlight GeoJSON from TDAS route RIDs joined with road network.
-  const routeHighlightGeoJson = useMemo<RoadFeatureCollection>(() => {
-    if (!tdasRoute || !roadsData) {
-      return { type: 'FeatureCollection', features: [] };
-    }
-    const rids = new Set<string>();
-    for (const part of tdasRoute.route ?? []) {
-      if (part.start?.rid != null) rids.add(String(part.start.rid));
-      if (part.end?.rid != null) rids.add(String(part.end.rid));
-      for (const seg of part.segment ?? []) {
-        for (const id of seg.rid ?? []) {
-          rids.add(String(id));
-        }
-      }
-    }
-    if (rids.size === 0) {
-      return { type: 'FeatureCollection', features: [] };
-    }
-    return {
-      type: 'FeatureCollection',
-      features: roadsData.features.filter((f) => rids.has(String(f.properties.ROUTE_ID))),
-    };
-  }, [tdasRoute, roadsData]);
 
   // Build Supercluster index for CCTV cameras.
   const cctvClusterIndex = useMemo(() => {
@@ -377,7 +307,6 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
           icon: createClusterIcon(count, label),
         });
         marker.on('click', (e) => {
-          if (pickTargetRef.current) return;
           L.DomEvent.stopPropagation(e);
           try {
             const expansionZoom = Math.min(
@@ -403,7 +332,6 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
           icon: createCameraIcon(),
         });
         marker.on('click', (e) => {
-          if (pickTargetRef.current) return;
           L.DomEvent.stopPropagation(e);
           if (!popupNodeRef.current) return;
 
@@ -451,11 +379,8 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
 
     const roadsPane = map.createPane('roadsPane');
     roadsPane.style.zIndex = '410';
-    const routePane = map.createPane('routePane');
-    routePane.style.zIndex = '420';
 
     roadsCanvasRef.current = L.canvas({ pane: 'roadsPane', padding: 0.5, tolerance: 6 });
-    routeCanvasRef.current = L.canvas({ pane: 'routePane', padding: 0.5 });
 
     basemapGroupRef.current = L.layerGroup().addTo(map);
     cctvGroupRef.current = L.layerGroup().addTo(map);
@@ -468,16 +393,6 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
         popupRef.current = null;
         setSelectedCamera(null);
       }
-    });
-
-    map.on('click', (e) => {
-      const target = pickTargetRef.current;
-      if (!target) return;
-      onPickRef.current(target, {
-        lat: Number(e.latlng.lat.toFixed(6)),
-        long: Number(e.latlng.lng.toFixed(6)),
-        buffer: 100,
-      });
     });
 
     map.on('moveend', renderCctvMarkers);
@@ -495,27 +410,12 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
 
     return () => {
       popupRef.current = null;
-      originMarkerRef.current?.remove();
-      destMarkerRef.current?.remove();
       roadPathsRef.current.clear();
       map.remove();
       mapRef.current = null;
       setMapReady(false);
     };
   }, [renderCctvMarkers]);
-
-  // Update cursor when pickTarget changes.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const el = map.getContainer();
-    if (pickTarget) {
-      el.classList.add('hk-pick-cursor');
-      setHoveredRoad(null);
-    } else {
-      el.classList.remove('hk-pick-cursor');
-    }
-  }, [pickTarget]);
 
   // Switch basemap layers cleanly (100% free, zero API key watermarks).
   useEffect(() => {
@@ -631,10 +531,6 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
         }
 
         const updateTooltip = (e: L.LeafletMouseEvent) => {
-          if (pickTargetRef.current) {
-            setHoveredRoad(null);
-            return;
-          }
           const seg = speedDataRef.current?.segments?.[routeId];
           setHoveredRoad({
             routeId,
@@ -648,9 +544,7 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
         };
 
         pathLayer.on('mouseover', (e) => {
-          if (!pickTargetRef.current) {
-            map.getContainer().style.cursor = 'pointer';
-          }
+          map.getContainer().style.cursor = 'pointer';
           updateTooltip(e as L.LeafletMouseEvent);
         });
 
@@ -659,14 +553,11 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
         });
 
         pathLayer.on('mouseout', () => {
-          if (!pickTargetRef.current) {
-            map.getContainer().style.cursor = '';
-          }
+          map.getContainer().style.cursor = '';
           setHoveredRoad(null);
         });
 
         pathLayer.on('click', (e) => {
-          if (pickTargetRef.current) return;
           L.DomEvent.stopPropagation(e);
           updateTooltip(e as L.LeafletMouseEvent);
         });
@@ -719,113 +610,6 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
     if (!mapReady) return;
     renderCctvMarkers();
   }, [cctvClusterIndex, mapReady, renderCctvMarkers]);
-
-  // Update TDAS route highlight layer & fit map bounds to route.
-  useEffect(() => {
-    const map = mapRef.current;
-    const renderer = routeCanvasRef.current;
-    if (!map || !mapReady || !renderer) return;
-
-    if (routeLayerRef.current) {
-      map.removeLayer(routeLayerRef.current);
-      routeLayerRef.current = null;
-    }
-
-    if (!tdasRoute) return;
-
-    let layerBounds: L.LatLngBounds | null = null;
-    if (routeHighlightGeoJson.features.length > 0) {
-      const layer = L.geoJSON(routeHighlightGeoJson as unknown as GeoJSON.GeoJsonObject, {
-        pane: 'routePane',
-        renderer,
-        interactive: false,
-        style: {
-          color: '#38bdf8',
-          weight: 6,
-          opacity: 0.9,
-          lineCap: 'round',
-          lineJoin: 'round',
-        },
-      } as L.GeoJSONOptions).addTo(map);
-      routeLayerRef.current = layer;
-      const b = layer.getBounds();
-      if (b.isValid()) {
-        layerBounds = b;
-      }
-    }
-
-    const curOrigin = originRef.current;
-    const curDest = destinationRef.current;
-    const fallbackPoints: L.LatLngExpression[] = [];
-    if (curOrigin) fallbackPoints.push([curOrigin.lat, curOrigin.long]);
-    if (curDest) fallbackPoints.push([curDest.lat, curDest.long]);
-
-    const boundsToFit =
-      layerBounds ?? (fallbackPoints.length >= 2 ? L.latLngBounds(fallbackPoints) : null);
-
-    if (boundsToFit && boundsToFit.isValid()) {
-      const isDesktop = window.innerWidth >= 768;
-      map.fitBounds(boundsToFit, {
-        paddingTopLeft: isDesktop ? [320, 72] : [24, 64],
-        paddingBottomRight: isDesktop ? [340, 56] : [24, 90],
-        maxZoom: 14,
-      });
-    }
-  }, [tdasRoute, routeHighlightGeoJson, mapReady]);
-
-  // Manage Origin & Destination markers (draggable).
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady) return;
-
-    if (origin) {
-      if (!originMarkerRef.current) {
-        const marker = L.marker([origin.lat, origin.long], {
-          icon: createEndpointIcon('起', 'bg-emerald-500'),
-          draggable: true,
-          zIndexOffset: 900,
-        }).addTo(map);
-        marker.on('dragend', () => {
-          const latlng = marker.getLatLng();
-          onPickRef.current('origin', {
-            lat: Number(latlng.lat.toFixed(6)),
-            long: Number(latlng.lng.toFixed(6)),
-            buffer: 100,
-          });
-        });
-        originMarkerRef.current = marker;
-      } else {
-        originMarkerRef.current.setLatLng([origin.lat, origin.long]);
-      }
-    } else if (originMarkerRef.current) {
-      originMarkerRef.current.remove();
-      originMarkerRef.current = null;
-    }
-
-    if (destination) {
-      if (!destMarkerRef.current) {
-        const marker = L.marker([destination.lat, destination.long], {
-          icon: createEndpointIcon('終', 'bg-rose-500'),
-          draggable: true,
-          zIndexOffset: 900,
-        }).addTo(map);
-        marker.on('dragend', () => {
-          const latlng = marker.getLatLng();
-          onPickRef.current('destination', {
-            lat: Number(latlng.lat.toFixed(6)),
-            long: Number(latlng.lng.toFixed(6)),
-            buffer: 100,
-          });
-        });
-        destMarkerRef.current = marker;
-      } else {
-        destMarkerRef.current.setLatLng([destination.lat, destination.long]);
-      }
-    } else if (destMarkerRef.current) {
-      destMarkerRef.current.remove();
-      destMarkerRef.current = null;
-    }
-  }, [origin, destination, mapReady]);
 
   const speedInfo = hoveredRoad
     ? getSpeedStatusInfo(hoveredRoad.speed, hoveredRoad.valid)

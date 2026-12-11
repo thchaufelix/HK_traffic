@@ -18,12 +18,6 @@ body,
   font-family: inherit;
 }
 
-.hk-pick-cursor,
-.hk-pick-cursor .leaflet-grab,
-.hk-pick-cursor .leaflet-interactive {
-  cursor: crosshair !important;
-}
-
 .hk-dark-tiles {
   filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%) saturate(75%);
 }

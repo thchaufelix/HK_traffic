@@ -1,32 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Layers, Map as MapIcon, Route as RouteIcon } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, Layers, Map as MapIcon } from 'lucide-react';
 import { LayerControls } from './components/LayerControls';
-import { TdasRoutePanel } from './components/TdasRoutePanel';
 import { TrafficMap } from './components/TrafficMap';
 import { TrafficNewsPanel } from './components/TrafficNewsPanel';
 import {
   fetchCctvCameras,
   fetchRoadNetwork,
-  fetchTdasRoute,
   fetchTrafficNews,
   fetchTrafficSpeed,
 } from './services/api';
 import type {
   BasemapTheme,
   CctvCamera,
-  DepartInMinutes,
-  PickTarget,
   RoadFeatureCollection,
-  TdasRouteResponse,
   TrafficNewsItem,
   TrafficSpeedResponse,
-  TunnelCode,
-  Wgs84Point,
 } from './types/traffic';
 
 const SPEED_REFRESH_SECONDS = 120;
 
-type MobileTab = 'map' | 'layers' | 'route' | 'news';
+type MobileTab = 'map' | 'layers' | 'news';
 
 export function App() {
   const [basemap, setBasemap] = useState<BasemapTheme>('landsd');
@@ -49,19 +42,7 @@ export function App() {
   const [newsError, setNewsError] = useState<string | null>(null);
   const [newsOpen, setNewsOpen] = useState(true);
 
-  const [origin, setOrigin] = useState<Wgs84Point | null>(null);
-  const [destination, setDestination] = useState<Wgs84Point | null>(null);
-  const [pickTarget, setPickTarget] = useState<PickTarget>(null);
-  const [departIn, setDepartIn] = useState<DepartInMinutes>(0);
-  const [routeType, setRouteType] = useState<'ST' | 'SD'>('ST');
-  const [forcedTunnel, setForcedTunnel] = useState<TunnelCode | ''>('');
-  const [routeResult, setRouteResult] = useState<TdasRouteResponse | null>(null);
-  const [routeLoading, setRouteLoading] = useState(false);
-  const [routeError, setRouteError] = useState<string | null>(null);
-
   const [mobileTab, setMobileTab] = useState<MobileTab>('map');
-
-  const routeAbortRef = useRef<AbortController | null>(null);
 
   // Load static road network and CCTV cameras once on mount.
   useEffect(() => {
@@ -138,69 +119,6 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [loadTrafficSpeed]);
 
-  const handlePickCoordinate = useCallback(
-    (target: 'origin' | 'destination', point: Wgs84Point) => {
-      if (target === 'origin') {
-        setOrigin(point);
-        setPickTarget((prev) => (prev === 'origin' && !destination ? 'destination' : null));
-      } else {
-        setDestination(point);
-        setPickTarget(null);
-      }
-      setRouteError(null);
-    },
-    [destination]
-  );
-
-  const handleSetEndpoints = useCallback(
-    (nextOrigin: Wgs84Point | null, nextDest: Wgs84Point | null) => {
-      setOrigin(nextOrigin);
-      setDestination(nextDest);
-      setRouteError(null);
-      if (!nextOrigin || !nextDest) {
-        setRouteResult(null);
-      }
-    },
-    []
-  );
-
-  const handleCalculateRoute = useCallback(
-    async (overrideTunnel?: TunnelCode | '') => {
-      if (!origin || !destination) return;
-
-      routeAbortRef.current?.abort();
-      const controller = new AbortController();
-      routeAbortRef.current = controller;
-
-      const tunnelToUse = overrideTunnel !== undefined ? overrideTunnel : forcedTunnel;
-      setRouteLoading(true);
-      setRouteError(null);
-
-      try {
-        const res = await fetchTdasRoute(
-          {
-            start: origin,
-            end: destination,
-            departIn,
-            lang: 'tc',
-            type: routeType,
-            ...(tunnelToUse ? { tunnel: tunnelToUse } : {}),
-          },
-          controller.signal
-        );
-        setRouteResult(res);
-      } catch (err) {
-        if (controller.signal.aborted) return;
-        setRouteError(err instanceof Error ? err.message : '路線計算失敗');
-      } finally {
-        if (!controller.signal.aborted) {
-          setRouteLoading(false);
-        }
-      }
-    },
-    [origin, destination, departIn, routeType, forcedTunnel]
-  );
-
   const handleBasemapFallback = useCallback(() => {
     setBasemap('light');
     setBasemapNotice('地政總署底圖暫未能連線，已自動切換至 OpenStreetMap 淺色底圖');
@@ -217,11 +135,6 @@ export function App() {
         roadsData={roadsData}
         speedData={speedData}
         cameras={cameras}
-        origin={origin}
-        destination={destination}
-        pickTarget={pickTarget}
-        tdasRoute={routeResult}
-        onPickCoordinate={handlePickCoordinate}
         onBasemapFallback={handleBasemapFallback}
       />
 
@@ -248,55 +161,25 @@ export function App() {
             {basemapNotice}
           </div>
         )}
-
-        {pickTarget && (
-          <div className="pointer-events-none px-4 py-2 rounded-full bg-sky-600/95 text-white text-xs font-medium shadow-xl border border-sky-400/50 backdrop-blur-md text-center">
-            {pickTarget === 'origin'
-              ? '請點擊地圖選擇【起點】Click map to set Origin'
-              : '請點擊地圖選擇【目的地】Click map to set Destination'}
-          </div>
-        )}
       </div>
 
-      {/* Desktop Left Stack: LayerControls + TdasRoutePanel */}
-      <div className="hidden md:flex fixed top-4 left-4 bottom-10 z-20 flex-col gap-3 pointer-events-none">
-        <div className="pointer-events-auto">
-          <LayerControls
-            basemap={basemap}
-            onBasemapChange={setBasemap}
-            showSpeedLayer={showSpeedLayer}
-            onToggleSpeedLayer={() => setShowSpeedLayer((v) => !v)}
-            showCctvLayer={showCctvLayer}
-            onToggleCctvLayer={() => setShowCctvLayer((v) => !v)}
-            lastUpdated={speedData?.updatedAt ?? null}
-            countdownSeconds={countdown}
-            isRefreshing={speedLoading}
-            onManualRefresh={() => void loadTrafficSpeed()}
-            roadCount={roadsData?.features.length ?? 0}
-            cctvCount={cameras.length}
-            speedError={speedError}
-          />
-        </div>
-
-        <div className="pointer-events-auto min-h-0 flex-1 flex flex-col">
-          <TdasRoutePanel
-            origin={origin}
-            destination={destination}
-            pickTarget={pickTarget}
-            onSetPickTarget={setPickTarget}
-            onSetEndpoints={handleSetEndpoints}
-            departIn={departIn}
-            onDepartInChange={setDepartIn}
-            routeType={routeType}
-            onRouteTypeChange={setRouteType}
-            forcedTunnel={forcedTunnel}
-            onForcedTunnelChange={setForcedTunnel}
-            routeResult={routeResult}
-            isLoading={routeLoading}
-            error={routeError}
-            onCalculateRoute={handleCalculateRoute}
-          />
-        </div>
+      {/* Desktop Left Panel: LayerControls */}
+      <div className="hidden md:block fixed top-4 left-4 z-20">
+        <LayerControls
+          basemap={basemap}
+          onBasemapChange={setBasemap}
+          showSpeedLayer={showSpeedLayer}
+          onToggleSpeedLayer={() => setShowSpeedLayer((v) => !v)}
+          showCctvLayer={showCctvLayer}
+          onToggleCctvLayer={() => setShowCctvLayer((v) => !v)}
+          lastUpdated={speedData?.updatedAt ?? null}
+          countdownSeconds={countdown}
+          isRefreshing={speedLoading}
+          onManualRefresh={() => void loadTrafficSpeed()}
+          roadCount={roadsData?.features.length ?? 0}
+          cctvCount={cameras.length}
+          speedError={speedError}
+        />
       </div>
 
       {/* Desktop Right Panel: TrafficNewsPanel */}
@@ -333,28 +216,6 @@ export function App() {
                 speedError={speedError}
               />
             )}
-            {mobileTab === 'route' && (
-              <TdasRoutePanel
-                origin={origin}
-                destination={destination}
-                pickTarget={pickTarget}
-                onSetPickTarget={(target) => {
-                  setPickTarget(target);
-                  if (target) setMobileTab('map');
-                }}
-                onSetEndpoints={handleSetEndpoints}
-                departIn={departIn}
-                onDepartInChange={setDepartIn}
-                routeType={routeType}
-                onRouteTypeChange={setRouteType}
-                forcedTunnel={forcedTunnel}
-                onForcedTunnelChange={setForcedTunnel}
-                routeResult={routeResult}
-                isLoading={routeLoading}
-                error={routeError}
-                onCalculateRoute={handleCalculateRoute}
-              />
-            )}
             {mobileTab === 'news' && (
               <TrafficNewsPanel
                 items={newsItems}
@@ -371,12 +232,11 @@ export function App() {
       )}
 
       {/* Mobile Bottom Dock */}
-      <nav className="md:hidden fixed bottom-3 inset-x-3 z-30 grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-900/95 border border-slate-700/80 shadow-2xl backdrop-blur-md">
+      <nav className="md:hidden fixed bottom-3 inset-x-3 z-30 grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-900/95 border border-slate-700/80 shadow-2xl backdrop-blur-md">
         {(
           [
             { id: 'map', label: '地圖 Map', icon: MapIcon },
             { id: 'layers', label: '圖層 Layers', icon: Layers },
-            { id: 'route', label: '路線 Route', icon: RouteIcon },
             { id: 'news', label: '消息 News', icon: AlertTriangle },
           ] as const
         ).map((tab) => {

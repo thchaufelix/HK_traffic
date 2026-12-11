@@ -1,8 +1,6 @@
 import type {
   CctvCamera,
   RoadFeatureCollection,
-  TdasRouteRequest,
-  TdasRouteResponse,
   TrafficNewsResponse,
   TrafficSpeedResponse,
 } from '../types/traffic';
@@ -47,33 +45,6 @@ export function fetchTrafficSpeed(signal?: AbortSignal): Promise<TrafficSpeedRes
 export function fetchTrafficNews(signal?: AbortSignal): Promise<TrafficNewsResponse> {
   return fetchJson<TrafficNewsResponse>('/api/traffic-news', {
     cache: 'no-store',
-    signal,
-  });
-}
-
-export function fetchTdasRoute(
-  payload: TdasRouteRequest,
-  signal?: AbortSignal
-): Promise<TdasRouteResponse> {
-  // Always ensure "long" key is used for TDAS API compatibility.
-  const normalizedPayload: TdasRouteRequest = {
-    ...payload,
-    start: {
-      lat: payload.start.lat,
-      long: payload.start.long,
-      buffer: payload.start.buffer ?? 100,
-    },
-    end: {
-      lat: payload.end.lat,
-      long: payload.end.long,
-      buffer: payload.end.buffer ?? 100,
-    },
-  };
-
-  return fetchJson<TdasRouteResponse>('/api/tdas-route', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(normalizedPayload),
     signal,
   });
 }

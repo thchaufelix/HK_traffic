@@ -4,7 +4,6 @@ import react from '@vitejs/plugin-react'
 const API_ROUTES: Record<string, string> = {
   '/api/traffic-speed': '/functions/api/traffic-speed.ts',
   '/api/traffic-news': '/functions/api/traffic-news.ts',
-  '/api/tdas-route': '/functions/api/tdas-route.ts',
 }
 
 interface WebHeaders {
