@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Layers, Map as MapIcon } from 'lucide-react';
 import { LayerControls } from './components/LayerControls';
 import { TrafficMap } from './components/TrafficMap';
@@ -9,6 +9,7 @@ import {
   fetchTrafficNews,
   fetchTrafficSpeed,
 } from './services/api';
+import { groupBidirectionalCameras } from './utils/cctvGrouping';
 import type {
   BasemapTheme,
   CctvCamera,
@@ -43,6 +44,11 @@ export function App() {
   const [newsOpen, setNewsOpen] = useState(true);
 
   const [mobileTab, setMobileTab] = useState<MobileTab>('map');
+
+  const bidirectionalCount = useMemo(
+    () => groupBidirectionalCameras(cameras).filter((s) => s.isBidirectional).length,
+    [cameras]
+  );
 
   // Load static road network and CCTV cameras once on mount.
   useEffect(() => {
@@ -178,6 +184,7 @@ export function App() {
           onManualRefresh={() => void loadTrafficSpeed()}
           roadCount={roadsData?.features.length ?? 0}
           cctvCount={cameras.length}
+          bidirectionalCount={bidirectionalCount}
           speedError={speedError}
         />
       </div>
@@ -213,6 +220,7 @@ export function App() {
                 onManualRefresh={() => void loadTrafficSpeed()}
                 roadCount={roadsData?.features.length ?? 0}
                 cctvCount={cameras.length}
+                bidirectionalCount={bidirectionalCount}
                 speedError={speedError}
               />
             )}

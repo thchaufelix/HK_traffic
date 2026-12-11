@@ -23,6 +23,7 @@ interface LayerControlsProps {
   onManualRefresh: () => void;
   roadCount: number;
   cctvCount: number;
+  bidirectionalCount?: number;
   speedError: string | null;
 }
 
@@ -63,6 +64,7 @@ export const LayerControls: React.FC<LayerControlsProps> = ({
   onManualRefresh,
   roadCount,
   cctvCount,
+  bidirectionalCount = 0,
   speedError,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
@@ -125,6 +127,21 @@ export const LayerControls: React.FC<LayerControlsProps> = ({
                 {cctvCount > 0 ? cctvCount.toLocaleString() : '—'}
               </span>
             </button>
+
+            {showCctvLayer && bidirectionalCount > 0 && (
+              <div className="flex items-center justify-between px-2 py-1 rounded-md bg-slate-800/50 text-[10px] text-slate-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-sky-500 border border-white inline-block" />
+                  單向鏡頭
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3.5 h-3.5 rounded-full bg-violet-600 border border-violet-100 text-[9px] text-white inline-flex items-center justify-center font-bold">
+                    ⇄
+                  </span>
+                  來回線雙鏡頭 ({bidirectionalCount} 組)
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Basemap switcher */}

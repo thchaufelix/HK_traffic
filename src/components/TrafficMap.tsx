@@ -5,6 +5,12 @@ import 'leaflet/dist/leaflet.css';
 import Supercluster from 'supercluster';
 import { Camera, ImageOff, RefreshCw } from 'lucide-react';
 import { buildCctvSnapshotUrl } from '../services/api';
+import {
+  DIRECTION_LABELS,
+  groupBidirectionalCameras,
+  type CctvCameraWithDir,
+  type CctvStation,
+} from '../utils/cctvGrouping';
 import type {
   BasemapTheme,
   CctvCamera,
@@ -36,22 +42,13 @@ interface HoveredRoad {
   y: number;
 }
 
-interface SelectedCamera {
-  key: string;
-  region: string;
-  descriptionTc: string;
-  descriptionEn: string;
-  lat: number;
-  lon: number;
+interface StationPointProps {
+  stationId: string;
+  cameraCount: number;
 }
 
-interface CctvPointProps {
-  key: string;
-  region: string;
-  descriptionTc: string;
-  descriptionEn: string;
-  lat: number;
-  lon: number;
+interface StationClusterProps {
+  cameraCount: number;
 }
 
 function getSpeedColor(speed: number | null | undefined, valid: boolean): string {
@@ -126,44 +123,56 @@ function createCameraIcon(): L.DivIcon {
   });
 }
 
-function CctvPopupCard({ camera }: { camera: SelectedCamera }) {
-  const [timestamp, setTimestamp] = useState<number>(() => Date.now());
+function createBidirectionalIcon(axis: 'EW' | 'NS' | null): L.DivIcon {
+  const arrow = axis === 'NS' ? '⇅' : '⇄';
+  return L.divIcon({
+    className: '',
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+    html: `<div title="來回線雙鏡頭 Bidirectional CCTV" style="width:22px;height:22px;background:#7c3aed;border:2px solid #f5f3ff;border-radius:9999px;display:flex;align-items:center;justify-content:center;color:#ffffff;font-weight:700;font-size:12px;line-height:1;box-shadow:0 3px 8px rgba(76,29,149,0.55);cursor:pointer;">${arrow}</div>`,
+  });
+}
+
+function CameraSnapshotPane({
+  camera,
+  timestamp,
+  compactHeader,
+}: {
+  camera: CctvCameraWithDir;
+  timestamp: number;
+  compactHeader: boolean;
+}) {
   const [hasError, setHasError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    setTimestamp(Date.now());
     setHasError(false);
     setIsLoading(true);
-  }, [camera.key]);
+  }, [camera.key, timestamp]);
 
   const imgUrl = buildCctvSnapshotUrl(camera.key, timestamp);
-
-  const handleRefresh = () => {
-    setHasError(false);
-    setIsLoading(true);
-    setTimestamp(Date.now());
-  };
+  const dirLabel = camera.direction ? DIRECTION_LABELS[camera.direction] : null;
+  const cleanTc = (camera.descriptionTc || '').replace(/\s*\[.*?\]\s*$/, '');
 
   return (
-    <div className="w-72 bg-slate-900 text-slate-100 border border-slate-700/80 rounded-xl overflow-hidden">
-      <div className="px-3 py-2.5 bg-slate-950/90 border-b border-slate-800 pr-8">
-        <div className="flex items-center gap-1.5 text-[11px] font-medium text-sky-400">
-          <Camera className="w-3.5 h-3.5 shrink-0" />
-          <span>{camera.region}</span>
-          <span className="text-slate-500">•</span>
-          <span className="font-mono text-slate-400">{camera.key}</span>
+    <div className="rounded-lg overflow-hidden border border-slate-800 bg-slate-950 flex flex-col">
+      {compactHeader && (
+        <div className="px-2.5 py-1.5 bg-slate-900/90 border-b border-slate-800/90 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {dirLabel && (
+              <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-200 border border-violet-500/40 text-[10px] font-semibold shrink-0">
+                {dirLabel.tc} {dirLabel.en}
+              </span>
+            )}
+            <span className="text-[10px] font-mono text-slate-400 truncate">{camera.key}</span>
+          </div>
         </div>
-        <p className="text-xs font-semibold text-white mt-0.5 leading-snug">
-          {camera.descriptionTc || camera.descriptionEn}
-        </p>
-        {camera.descriptionTc && camera.descriptionEn && (
-          <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
-            {camera.descriptionEn}
-          </p>
-        )}
-      </div>
-
+      )}
+      {compactHeader && cleanTc && (
+        <div className="px-2.5 py-1 bg-slate-950/90 border-b border-slate-800/60 text-[11px] text-slate-300 truncate">
+          {cleanTc}
+        </div>
+      )}
       <div className="relative bg-slate-950 aspect-[4/3] w-full flex items-center justify-center">
         {hasError ? (
           <div className="flex flex-col items-center justify-center p-4 text-center text-slate-400">
@@ -191,6 +200,80 @@ function CctvPopupCard({ camera }: { camera: SelectedCamera }) {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+function CctvPopupCard({ station }: { station: CctvStation }) {
+  const [timestamp, setTimestamp] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    setTimestamp(Date.now());
+  }, [station.id]);
+
+  const handleRefresh = () => {
+    setTimestamp(Date.now());
+  };
+
+  const singleCam = station.cameras[0];
+  const singleDir = singleCam?.direction ? DIRECTION_LABELS[singleCam.direction] : null;
+
+  return (
+    <div
+      className={`${
+        station.isBidirectional
+          ? 'w-[540px] max-w-[calc(100vw-2rem)]'
+          : 'w-72'
+      } bg-slate-900 text-slate-100 border border-slate-700/80 rounded-xl overflow-hidden`}
+    >
+      <div className="px-3 py-2.5 bg-slate-950/90 border-b border-slate-800 pr-8">
+        <div className="flex items-center flex-wrap gap-1.5 text-[11px] font-medium text-sky-400">
+          <Camera className="w-3.5 h-3.5 shrink-0" />
+          <span>{station.region}</span>
+          <span className="text-slate-500">•</span>
+          {station.isBidirectional ? (
+            <span className="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-200 border border-violet-500/40 text-[10px] font-semibold">
+              來回線雙鏡頭 Bidirectional
+            </span>
+          ) : (
+            <>
+              <span className="font-mono text-slate-400">{singleCam?.key}</span>
+              {singleDir && (
+                <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200 border border-sky-500/40 text-[10px]">
+                  {singleDir.tc}
+                </span>
+              )}
+            </>
+          )}
+        </div>
+        <p className="text-xs font-semibold text-white mt-0.5 leading-snug">
+          {station.titleTc || station.titleEn}
+        </p>
+        {station.titleTc && station.titleEn && (
+          <p className="text-[11px] text-slate-400 leading-snug mt-0.5">{station.titleEn}</p>
+        )}
+      </div>
+
+      {station.isBidirectional ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-2.5 bg-slate-950/60">
+          {station.cameras.map((cam) => (
+            <CameraSnapshotPane
+              key={cam.key}
+              camera={cam}
+              timestamp={timestamp}
+              compactHeader={true}
+            />
+          ))}
+        </div>
+      ) : (
+        singleCam && (
+          <CameraSnapshotPane
+            camera={singleCam}
+            timestamp={timestamp}
+            compactHeader={false}
+          />
+        )
+      )}
 
       <div className="px-3 py-2 bg-slate-900/95 border-t border-slate-800 flex items-center justify-between gap-2">
         <span className="text-[11px] text-slate-400">
@@ -234,7 +317,7 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
 
   const popupRef = useRef<L.Popup | null>(null);
   const popupNodeRef = useRef<HTMLDivElement | null>(null);
-  const [selectedCamera, setSelectedCamera] = useState<SelectedCamera | null>(null);
+  const [selectedStation, setSelectedStation] = useState<CctvStation | null>(null);
   const [hoveredRoad, setHoveredRoad] = useState<HoveredRoad | null>(null);
 
   const basemapRef = useRef(basemap);
@@ -251,30 +334,43 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
 
   const landsdErrorsRef = useRef(0);
 
-  // Build Supercluster index for CCTV cameras.
+  const stations = useMemo(() => groupBidirectionalCameras(cameras), [cameras]);
+
+  const stationMapRef = useRef<Map<string, CctvStation>>(new Map());
+  stationMapRef.current = useMemo(() => {
+    const map = new Map<string, CctvStation>();
+    for (const s of stations) {
+      map.set(s.id, s);
+    }
+    return map;
+  }, [stations]);
+
+  // Build Supercluster index for grouped CCTV stations, aggregating total camera counts.
   const cctvClusterIndex = useMemo(() => {
-    const index = new Supercluster<CctvPointProps>({
+    const index = new Supercluster<StationPointProps, StationClusterProps>({
       radius: 48,
       maxZoom: 14,
+      map: (props) => ({ cameraCount: props.cameraCount }),
+      reduce: (acc, props) => {
+        acc.cameraCount += props.cameraCount;
+      },
     });
-    const points: Array<GeoJSON.Feature<GeoJSON.Point, CctvPointProps>> = cameras.map((cam) => ({
-      type: 'Feature',
-      geometry: {
-        type: 'Point',
-        coordinates: [cam.lon, cam.lat],
-      },
-      properties: {
-        key: cam.key,
-        region: cam.region,
-        descriptionTc: cam.descriptionTc,
-        descriptionEn: cam.descriptionEn,
-        lat: cam.lat,
-        lon: cam.lon,
-      },
-    }));
+    const points: Array<GeoJSON.Feature<GeoJSON.Point, StationPointProps>> = stations.map(
+      (station) => ({
+        type: 'Feature',
+        geometry: {
+          type: 'Point',
+          coordinates: [station.lon, station.lat],
+        },
+        properties: {
+          stationId: station.id,
+          cameraCount: station.cameras.length,
+        },
+      })
+    );
     index.load(points);
     return index;
-  }, [cameras]);
+  }, [stations]);
 
   const cctvIndexRef = useRef(cctvClusterIndex);
   cctvIndexRef.current = cctvClusterIndex;
@@ -296,12 +392,12 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
 
     for (const item of clusters) {
       const [lon, lat] = item.geometry.coordinates;
-      const props = item.properties as Record<string, unknown>;
+      const props = item.properties as unknown as Record<string, unknown>;
       const isCluster = Boolean(props.cluster);
 
       if (isCluster) {
-        const count = Number(props.point_count ?? 0);
-        const label = String(props.point_count_abbreviated ?? count);
+        const count = Number(props.cameraCount ?? props.point_count ?? 0);
+        const label = count >= 1000 ? `${(count / 1000).toFixed(1)}k` : String(count);
         const clusterId = Number(props.cluster_id);
         const marker = L.marker([lat, lon], {
           icon: createClusterIcon(count, label),
@@ -320,30 +416,28 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
         });
         marker.addTo(group);
       } else {
-        const cam: SelectedCamera = {
-          key: String(props.key ?? ''),
-          region: String(props.region ?? ''),
-          descriptionTc: String(props.descriptionTc ?? ''),
-          descriptionEn: String(props.descriptionEn ?? ''),
-          lat: Number(props.lat ?? lat),
-          lon: Number(props.lon ?? lon),
-        };
+        const stationId = String(props.stationId ?? '');
+        const station = stationMapRef.current.get(stationId);
+        if (!station) continue;
+
         const marker = L.marker([lat, lon], {
-          icon: createCameraIcon(),
+          icon: station.isBidirectional
+            ? createBidirectionalIcon(station.axis)
+            : createCameraIcon(),
         });
         marker.on('click', (e) => {
           L.DomEvent.stopPropagation(e);
           if (!popupNodeRef.current) return;
 
-          setSelectedCamera(cam);
+          setSelectedStation(station);
           if (popupRef.current) {
             map.closePopup(popupRef.current);
           }
 
           const isDesktop = window.innerWidth >= 768;
           const popup = L.popup({
-            maxWidth: 300,
-            minWidth: 288,
+            maxWidth: station.isBidirectional ? 560 : 300,
+            minWidth: station.isBidirectional ? 300 : 288,
             offset: L.point(0, -4),
             autoPanPaddingTopLeft: isDesktop ? L.point(320, 76) : L.point(16, 68),
             autoPanPaddingBottomRight: isDesktop ? L.point(340, 48) : L.point(16, 84),
@@ -391,7 +485,7 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
     map.on('popupclose', (e) => {
       if (e.popup === popupRef.current) {
         popupRef.current = null;
-        setSelectedCamera(null);
+        setSelectedStation(null);
       }
     });
 
@@ -600,12 +694,12 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
     if (!showCctvLayer && popupRef.current) {
       map.closePopup(popupRef.current);
       popupRef.current = null;
-      setSelectedCamera(null);
+      setSelectedStation(null);
     }
     renderCctvMarkers();
   }, [showSpeedLayer, showCctvLayer, mapReady, renderCctvMarkers]);
 
-  // Re-render CCTV clusters when camera data updates.
+  // Re-render CCTV clusters when stations update.
   useEffect(() => {
     if (!mapReady) return;
     renderCctvMarkers();
@@ -653,9 +747,9 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
         </div>
       )}
 
-      {selectedCamera &&
+      {selectedStation &&
         popupNodeRef.current &&
-        createPortal(<CctvPopupCard camera={selectedCamera} />, popupNodeRef.current)}
+        createPortal(<CctvPopupCard station={selectedStation} />, popupNodeRef.current)}
     </div>
   );
 };
