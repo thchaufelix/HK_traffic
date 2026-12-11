@@ -37,14 +37,12 @@ export function fetchCctvCameras(signal?: AbortSignal): Promise<CctvCamera[]> {
 
 export function fetchTrafficSpeed(signal?: AbortSignal): Promise<TrafficSpeedResponse> {
   return fetchJson<TrafficSpeedResponse>('/api/traffic-speed', {
-    cache: 'no-store',
     signal,
   });
 }
 
 export function fetchTrafficNews(signal?: AbortSignal): Promise<TrafficNewsResponse> {
   return fetchJson<TrafficNewsResponse>('/api/traffic-news', {
-    cache: 'no-store',
     signal,
   });
 }

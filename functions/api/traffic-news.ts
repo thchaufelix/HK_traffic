@@ -1,12 +1,13 @@
 import {
   extractTags,
   extractTagText,
+  handleCorsOptions,
   jsonResponse,
+  withEdgeCache,
   type PagesFunction,
 } from "./_xml";
 
 const UPSTREAM = "https://www.td.gov.hk/tc/special_news/trafficnews.xml";
-const CACHE_CONTROL = "public, max-age=60, s-maxage=60";
 
 type RegionCode = "HKI" | "KLN" | "NT" | "ALL";
 
@@ -544,97 +545,100 @@ function latestUpdatedAt(dates: string[]): string {
   return bestValue || new Date().toISOString();
 }
 
-export const onRequestOptions: PagesFunction = async () => {
-  return jsonResponse(null, 204);
+export const onRequestOptions: PagesFunction = (context) => {
+  return handleCorsOptions(context);
 };
 
-export const onRequestGet: PagesFunction = async () => {
-  try {
-    const upstream = await fetch(UPSTREAM, {
-      headers: {
-        Accept: "application/xml, text/xml",
-        "User-Agent": "Mozilla/5.0 (compatible; HKLiveTrafficMap/1.0)",
-        "Accept-Language": "zh-HK,zh;q=0.9,en;q=0.8",
-      },
-    });
-    if (!upstream.ok) {
-      return jsonResponse(
-        { error: `Upstream traffic news XML failed (${upstream.status})` },
-        502,
-      );
-    }
+export const onRequestGet: PagesFunction = (context) => {
+  return withEdgeCache(
+    context,
+    { browserTtlSeconds: 60, edgeTtlSeconds: 60 },
+    async () => {
+      try {
+        const upstream = await fetch(UPSTREAM, {
+          headers: {
+            Accept: "application/xml, text/xml",
+            "User-Agent": "Mozilla/5.0 (compatible; HKLiveTrafficMap/1.0)",
+            "Accept-Language": "zh-HK,zh;q=0.9,en;q=0.8",
+          },
+        });
+        if (!upstream.ok) {
+          return jsonResponse(
+            { error: `Upstream traffic news XML failed (${upstream.status})` },
+            502,
+          );
+        }
 
-    const xml = await upstream.text();
-    const items: Array<{
-      id: string;
-      title: string;
-      description: string;
-      region: RegionCode;
-      date: string;
-      status: string;
-    }> = [];
-    const dates: string[] = [];
+        const xml = await upstream.text();
+        const items: Array<{
+          id: string;
+          title: string;
+          description: string;
+          region: RegionCode;
+          date: string;
+          status: string;
+        }> = [];
+        const dates: string[] = [];
 
-    extractTags(xml, "message").forEach((block, index) => {
-      const incidentNumber = extractTagText(block, "INCIDENT_NUMBER");
-      const idRaw = extractTagText(block, "ID");
-      const headingCn = extractTagText(block, "INCIDENT_HEADING_CN");
-      const headingEn = extractTagText(block, "INCIDENT_HEADING_EN");
-      const detailCn = extractTagText(block, "INCIDENT_DETAIL_CN");
-      const detailEn = extractTagText(block, "INCIDENT_DETAIL_EN");
-      const locationCn = extractTagText(block, "LOCATION_CN");
-      const locationEn = extractTagText(block, "LOCATION_EN");
-      const districtCn = extractTagText(block, "DISTRICT_CN");
-      const districtEn = extractTagText(block, "DISTRICT_EN");
-      const contentCn = extractTagText(block, "CONTENT_CN");
-      const contentEn = extractTagText(block, "CONTENT_EN");
-      const date = extractTagText(block, "ANNOUNCEMENT_DATE");
-      const status = firstNonEmpty(
-        extractTagText(block, "INCIDENT_STATUS_CN"),
-        extractTagText(block, "INCIDENT_STATUS_EN"),
-      );
+        extractTags(xml, "message").forEach((block, index) => {
+          const incidentNumber = extractTagText(block, "INCIDENT_NUMBER");
+          const idRaw = extractTagText(block, "ID");
+          const headingCn = extractTagText(block, "INCIDENT_HEADING_CN");
+          const headingEn = extractTagText(block, "INCIDENT_HEADING_EN");
+          const detailCn = extractTagText(block, "INCIDENT_DETAIL_CN");
+          const detailEn = extractTagText(block, "INCIDENT_DETAIL_EN");
+          const locationCn = extractTagText(block, "LOCATION_CN");
+          const locationEn = extractTagText(block, "LOCATION_EN");
+          const districtCn = extractTagText(block, "DISTRICT_CN");
+          const districtEn = extractTagText(block, "DISTRICT_EN");
+          const contentCn = extractTagText(block, "CONTENT_CN");
+          const contentEn = extractTagText(block, "CONTENT_EN");
+          const date = extractTagText(block, "ANNOUNCEMENT_DATE");
+          const status = firstNonEmpty(
+            extractTagText(block, "INCIDENT_STATUS_CN"),
+            extractTagText(block, "INCIDENT_STATUS_EN"),
+          );
 
-      const id = firstNonEmpty(idRaw, incidentNumber, `news-${index + 1}`);
-      const title = firstNonEmpty(
-        detailCn,
-        locationCn,
-        headingCn,
-        detailEn,
-        locationEn,
-        headingEn,
-        id,
-      );
-      const description = firstNonEmpty(contentCn, contentEn);
-      const region = classifyRegion(
-        districtCn,
-        districtEn,
-        locationCn,
-        locationEn,
-        contentCn,
-        contentEn,
-      );
+          const id = firstNonEmpty(idRaw, incidentNumber, `news-${index + 1}`);
+          const title = firstNonEmpty(
+            detailCn,
+            locationCn,
+            headingCn,
+            detailEn,
+            locationEn,
+            headingEn,
+            id,
+          );
+          const description = firstNonEmpty(contentCn, contentEn);
+          const region = classifyRegion(
+            districtCn,
+            districtEn,
+            locationCn,
+            locationEn,
+            contentCn,
+            contentEn,
+          );
 
-      if (date) {
-        dates.push(date);
+          if (date) {
+            dates.push(date);
+          }
+
+          items.push({
+            id,
+            title,
+            description,
+            region,
+            date,
+            status,
+          });
+        });
+
+        return jsonResponse({ updatedAt: latestUpdatedAt(dates), items }, 200);
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Upstream traffic news fetch failed";
+        return jsonResponse({ error: message }, 502);
       }
-
-      items.push({
-        id,
-        title,
-        description,
-        region,
-        date,
-        status,
-      });
-    });
-
-    return jsonResponse(
-      { updatedAt: latestUpdatedAt(dates), items },
-      200,
-      { "Cache-Control": CACHE_CONTROL },
-    );
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Upstream traffic news fetch failed";
-    return jsonResponse({ error: message }, 502);
-  }
+    },
+  );
 };

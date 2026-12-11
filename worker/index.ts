@@ -9,6 +9,7 @@ import {
 } from "../functions/api/traffic-speed";
 
 export type Env = Record<string, unknown> & {
+  ALLOWED_ORIGINS?: string;
   ASSETS: {
     fetch(request: Request): Promise<Response>;
   };
@@ -50,14 +51,18 @@ export default {
       const context = createPagesContext(request, env, ctx, url.pathname);
       if (method === "GET") return getTrafficSpeed(context);
       if (method === "OPTIONS") return optionsTrafficSpeed(context);
-      return jsonResponse({ error: `Method ${method} not allowed` }, 405);
+      return jsonResponse({ error: `Method ${method} not allowed` }, 405, {
+        Allow: "GET, OPTIONS",
+      });
     }
 
     if (url.pathname === "/api/traffic-news") {
       const context = createPagesContext(request, env, ctx, url.pathname);
       if (method === "GET") return getTrafficNews(context);
       if (method === "OPTIONS") return optionsTrafficNews(context);
-      return jsonResponse({ error: `Method ${method} not allowed` }, 405);
+      return jsonResponse({ error: `Method ${method} not allowed` }, 405, {
+        Allow: "GET, OPTIONS",
+      });
     }
 
     if (url.pathname.startsWith("/api/")) {
