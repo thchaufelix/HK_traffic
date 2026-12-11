@@ -1,0 +1,67 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.maplibregl-popup-content {
+  padding: 0 !important;
+  border-radius: 0.75rem !important;
+  overflow: hidden;
+  background: transparent !important;
+  box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.55) !important;
+}
+
+.maplibregl-popup-close-button {
+  color: #e2e8f0 !important;
+  font-size: 18px !important;
+  line-height: 1 !important;
+  padding: 6px 9px !important;
+  z-index: 10;
+}
+
+.maplibregl-popup-close-button:hover {
+  background: rgba(15, 23, 42, 0.65) !important;
+  color: #ffffff !important;
+}
+
+.maplibregl-popup-tip {
+  border-top-color: #0f172a !important;
+  border-bottom-color: #0f172a !important;
+}
+
+.maplibregl-ctrl-group {
+  background: rgba(15, 23, 42, 0.88) !important;
+  border: 1px solid rgba(148, 163, 184, 0.25) !important;
+  backdrop-filter: blur(8px);
+}
+
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid rgba(148, 163, 184, 0.2) !important;
+}
+
+.maplibregl-ctrl-icon {
+  filter: invert(0.92);
+}
+
+/* Custom thin scrollbar for panels */
+.panel-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.panel-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.panel-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
