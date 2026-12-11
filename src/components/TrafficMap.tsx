@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -428,27 +428,7 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
         marker.on('click', (e) => {
           L.DomEvent.stopPropagation(e);
           if (!popupNodeRef.current) return;
-
           setSelectedStation(station);
-          if (popupRef.current) {
-            map.closePopup(popupRef.current);
-          }
-
-          const isDesktop = window.innerWidth >= 768;
-          const popup = L.popup({
-            maxWidth: station.isBidirectional ? 560 : 300,
-            minWidth: station.isBidirectional ? 300 : 288,
-            offset: L.point(0, -4),
-            autoPanPaddingTopLeft: isDesktop ? L.point(320, 76) : L.point(16, 68),
-            autoPanPaddingBottomRight: isDesktop ? L.point(340, 48) : L.point(16, 84),
-            className: 'hk-cctv-popup',
-            closeButton: true,
-          })
-            .setLatLng([lat, lon])
-            .setContent(popupNodeRef.current)
-            .openOn(map);
-
-          popupRef.current = popup;
         });
         marker.addTo(group);
       }
@@ -704,6 +684,59 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
     if (!mapReady) return;
     renderCctvMarkers();
   }, [cctvClusterIndex, mapReady, renderCctvMarkers]);
+
+  // Manage Leaflet popup lifecycle AFTER React commits <CctvPopupCard /> into popupNodeRef.
+  useLayoutEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    const prevPopup = popupRef.current;
+    if (prevPopup) {
+      popupRef.current = null;
+      map.closePopup(prevPopup);
+    }
+
+    const container = popupNodeRef.current;
+    if (!selectedStation || !container) return;
+
+    const isDesktop = window.innerWidth >= 768;
+    const popup = L.popup({
+      maxWidth: selectedStation.isBidirectional ? 560 : 300,
+      minWidth: selectedStation.isBidirectional ? 300 : 288,
+      offset: L.point(0, -4),
+      autoPanPaddingTopLeft: isDesktop ? L.point(320, 76) : L.point(16, 68),
+      autoPanPaddingBottomRight: isDesktop ? L.point(340, 48) : L.point(16, 84),
+      className: 'hk-cctv-popup',
+      closeButton: true,
+    })
+      .setLatLng([selectedStation.lat, selectedStation.lon])
+      .setContent(container)
+      .openOn(map);
+
+    popupRef.current = popup;
+    popup.update();
+
+    const rafId = window.requestAnimationFrame(() => {
+      if (popupRef.current === popup) {
+        popup.update();
+      }
+    });
+
+    const observer =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            if (popupRef.current === popup) {
+              popup.update();
+            }
+          })
+        : null;
+    observer?.observe(container);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
+    };
+  }, [selectedStation, mapReady]);
 
   const speedInfo = hoveredRoad
     ? getSpeedStatusInfo(hoveredRoad.speed, hoveredRoad.valid)
