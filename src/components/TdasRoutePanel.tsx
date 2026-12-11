@@ -166,7 +166,7 @@ export const TdasRoutePanel: React.FC<TdasRoutePanelProps> = ({
   };
 
   return (
-    <section className="w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] max-h-[75vh] md:max-h-[calc(100vh-5rem)] flex flex-col rounded-xl bg-slate-900/92 border border-slate-700/80 shadow-2xl backdrop-blur-md text-slate-100 overflow-hidden">
+    <section className="w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] max-h-[75vh] md:max-h-[calc(100vh-5rem)] flex flex-col rounded-xl bg-slate-900/95 border border-slate-700/80 shadow-2xl backdrop-blur-md text-slate-100 overflow-hidden">
       {/* Header */}
       <button
         type="button"

@@ -68,7 +68,7 @@ export const LayerControls: React.FC<LayerControlsProps> = ({
   const [collapsed, setCollapsed] = useState(false);
 
   return (
-    <div className="w-72 max-w-[calc(100vw-1.5rem)] rounded-xl bg-slate-900/90 border border-slate-700/75 shadow-2xl backdrop-blur-md text-slate-100 overflow-hidden">
+    <div className="w-72 max-w-[calc(100vw-1.5rem)] rounded-xl bg-slate-900/95 border border-slate-700/75 shadow-2xl backdrop-blur-md text-slate-100 overflow-hidden">
       <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-800/90">
         <div className="flex items-center gap-2">
           <Layers className="w-4 h-4 text-sky-400" />

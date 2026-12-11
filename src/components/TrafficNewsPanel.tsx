@@ -54,7 +54,7 @@ export const TrafficNewsPanel: React.FC<TrafficNewsPanelProps> = ({
       <button
         type="button"
         onClick={onToggleOpen}
-        className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 shadow-xl backdrop-blur-md text-xs font-semibold text-slate-100 transition-colors"
+        className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 shadow-xl backdrop-blur-md text-xs font-semibold text-slate-100 transition-colors"
       >
         <AlertTriangle className="w-4 h-4 text-amber-400" />
         <span>特別交通消息 News</span>
@@ -69,7 +69,7 @@ export const TrafficNewsPanel: React.FC<TrafficNewsPanelProps> = ({
   }
 
   return (
-    <aside className="w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] max-h-[75vh] md:max-h-[calc(100vh-5rem)] flex flex-col rounded-xl bg-slate-900/92 border border-slate-700/80 shadow-2xl backdrop-blur-md text-slate-100 overflow-hidden">
+    <aside className="w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] max-h-[75vh] md:max-h-[calc(100vh-5rem)] flex flex-col rounded-xl bg-slate-900/95 border border-slate-700/80 shadow-2xl backdrop-blur-md text-slate-100 overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
         <div className="flex items-center gap-2">
