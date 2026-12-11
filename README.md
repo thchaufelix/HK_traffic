@@ -34,9 +34,9 @@ A 100% free, open-source real-time Hong Kong traffic dashboard built with **Vite
 | :--- | :--- |
 | **Frontend** | Vite 6, React 19, TypeScript, Tailwind CSS, `lucide-react` |
 | **Map & Clustering** | `leaflet` (`preferCanvas: true`), `supercluster` |
-| **Backend Proxy** | Cloudflare Pages Functions (`/functions/api/*`, edge-compatible) |
+| **Backend Proxy** | Cloudflare Workers / Pages Functions (`/worker/index.ts`, `/functions/api/*`) |
 | **Static Data** | Pre-processed WGS84 GeoJSON & CCTV JSON in `public/data/` |
-| **Hosting** | GitHub + Cloudflare Pages |
+| **Hosting** | GitHub + Cloudflare Workers (Static Assets) or Cloudflare Pages |
 
 ---
 
@@ -49,6 +49,8 @@ HK_traffic/
 │       ├── _xml.ts                    # Zero-dependency Edge XML parser & PagesFunction types
 │       ├── traffic-speed.ts           # GET /api/traffic-speed (irnAvgSpeed-all.xml -> JSON)
 │       └── traffic-news.ts            # GET /api/traffic-news (trafficnews.xml -> JSON)
+├── worker/
+│   └── index.ts                       # Cloudflare Workers entry routing /api/* & static ASSETS
 ├── public/
 │   └── data/
 │       ├── hk-traffic-roads.geojson   # Pre-processed IRN road segments (~1.08 MB, WGS84)
@@ -72,7 +74,8 @@ HK_traffic/
 │   └── main.tsx
 ├── doc/                               # Planning and API reference notes
 ├── package.json
-└── vite.config.ts                     # Includes local dev middleware mapping /api/* -> functions/api/*
+├── vite.config.ts                     # Includes local dev middleware mapping /api/* -> functions/api/*
+└── wrangler.jsonc                     # Cloudflare Workers Static Assets & /api/* routing config
 ```
 
 ---
@@ -115,7 +118,16 @@ python scripts/prepare_cctv.py
 
 ---
 
-## Deploying to Cloudflare Pages
+## Deploying to Cloudflare
+
+### Option A: Cloudflare Workers (with Static Assets — configured via `wrangler.jsonc`)
+
+1. Push this repository to GitHub.
+2. In Cloudflare Dashboard -> **Workers & Pages** -> **Create** -> **Workers** -> **Import a repository**.
+3. Set Build command to `npm run build` and Deploy command to `npx wrangler deploy`.
+4. `wrangler.jsonc` automatically serves `dist/` as Static Assets (`not_found_handling: "single-page-application"`) and routes `/api/*` first through `worker/index.ts`.
+
+### Option B: Cloudflare Pages
 
 1. Push this repository to GitHub.
 2. In Cloudflare Dashboard -> **Workers & Pages** -> **Create** -> **Pages** -> **Connect to Git**.

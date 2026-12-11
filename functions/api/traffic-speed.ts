@@ -15,7 +15,11 @@ export const onRequestOptions: PagesFunction = async () => {
 export const onRequestGet: PagesFunction = async () => {
   try {
     const upstream = await fetch(UPSTREAM, {
-      headers: { Accept: "application/xml, text/xml" },
+      headers: {
+        Accept: "application/xml, text/xml",
+        "User-Agent": "Mozilla/5.0 (compatible; HKLiveTrafficMap/1.0)",
+        "Accept-Language": "zh-HK,zh;q=0.9,en;q=0.8",
+      },
     });
     if (!upstream.ok) {
       return jsonResponse(
